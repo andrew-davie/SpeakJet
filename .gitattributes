@@ -1,4 +1,4 @@
-*.c linguist-vendored=true
+*.py linguist-vendored
 *.wav binary
 *.gz binary
 *.c text eol=lf
