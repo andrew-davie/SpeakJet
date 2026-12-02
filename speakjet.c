@@ -1659,7 +1659,7 @@ static void play_allophone(sj_chip *sj, const allophone *a) {
     sj->attack_from = sj->seg[0].ticks;
   /* 0.5.4: a vowel straight after a voiced stop or a nasal has no long second period (the phrase items: 316.4 -> 313.0,
    * BE IY, BE EH, Slow NE AW better, none worse); after silence, a pause or an unvoiced sound it has */
-  sj->vafter = AUD(22) && !was_pause && sj->prev_code >= 128 && (allophones[sj->prev_code - 128].kind == K_VSTOP || (sj->prev_code >= 140 && sj->prev_code <= 144));
+  sj->vafter = AUD(22) && !was_pause && sj->prev_code >= 128 && sj->prev_code <= 199 && (allophones[sj->prev_code - 128].kind == K_VSTOP || (sj->prev_code >= 140 && sj->prev_code <= 144));
   sj->after_pause = false;
   sj->after_reset = false;
   const bool nasal_ramp = sj->ramp_seg >= 0;

@@ -7,6 +7,18 @@ and Go libraries share one number: a Go module at v2 or above needs a /v2 import
 importer, so the Go library is tagged v0.5.0 upstream. The git tags v0.5.0 and v0.5.1 mark the same release commits;
 v2.0.0 and v2.0.1 are withdrawn. The sound is unchanged.
 
+### 0.5.9 (2026-12-03)
+
+**Fix**
+
+- **A speech sound straight after a sound effect read past the allophone table.** When a sound starts, the library
+  looks up the sound before it to see whether it was a voiced stop or a nasal (0.5.4's `vafter`: no long second
+  period). The lookup checked only that the previous code was 128 or above, so an effect (200-254) before a speech
+  sound indexed the 72-entry table out of bounds: the Go library panicked (Gopher2600 on "R5 AY", index 77 of 72)
+  and the C library read undefined memory. The lookup now also requires the previous code to be at most 199. The
+  sound is unchanged everywhere else: the reference samples and both test suites pass, and C and Go agree to 3e-5 on
+  phrases that put an effect before speech.
+
 ### 0.5.8 (2026-11-25; technical manual 1.29)
 
 **The scale.** X now judges against unit A alone: VoxProbe 17's three rounds of every sound (one session) with vrnA,
