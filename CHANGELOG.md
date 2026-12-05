@@ -7,6 +7,23 @@ and Go libraries share one number: a Go module at v2 or above needs a /v2 import
 importer, so the Go library is tagged v0.5.0 upstream. The git tags v0.5.0 and v0.5.1 mark the same release commits;
 v2.0.0 and v2.0.1 are withdrawn. The sound is unchanged.
 
+### 0.5.10 (2026-12-05; technical manual 1.30)
+
+**Fix**
+
+- **A phrase after a silence started from the last phrase's voice.** The chip's idle ticks (nothing playing, the buffer
+  empty) left every "sound before" state as the last sound had left it: the voice's last frame, the pulse count, the
+  formant hold and the join flags. A sound that opened the next phrase then joined on to a sound that had stopped seconds
+  before. The AtariVox test ROM's "testing, testing, 1, 2, 3", played a second time, said "resting": its first TT got a
+  10 ms voiced fade of the "three"'s IY into its closure and a burst 15 dB down. Now an idle tick clears the voice
+  (as an unvoiced tick does) and after 70 ms of idleness the sound before is forgotten, as a pause of 70 ms lets the
+  formants go; a sound after a silence plays exactly as the first sound after power-on (checked sample for sample on
+  the test phrase and on AW TT P1 IY MM P4 A1, the random sequences made equal). The output stage also runs on
+  through the silence: the 40 Hz high-pass rings down over the few ms after a phrase instead of holding its state,
+  which had stepped into the next sound at -60 dB and cut the last phrase's tail short. Only that tail changes in the
+  reference samples (the last 6-10 ms of each, at most -53 dB); no scored item renders through an idle tick, so every
+  score is unchanged. C and Go agree to 2.3e-5.
+
 ### 0.5.9 (2026-12-03)
 
 **Fix**

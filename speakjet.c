@@ -325,6 +325,7 @@ struct sj_chip {
   int copy_of;       /* which allophone */
   frame last; /* where the voice is, for transitions into the next sound */
   bool sounding;
+  int idle;   /* ticks the chip has been silent with nothing to play (2026-12-05) */
 
   /* synthesizer state */
   int period, ptick;
@@ -832,6 +833,7 @@ static void start(sj_chip *sj, bool effect) {
   for (int i = 0; i < sj->nseg; i++)
     sj->stotal += sj->seg[i].ticks;
   sj->sounding = sj->nseg > 0;
+  sj->idle = 0;
   /* the MSA drives the synthesizer itself and leaves the oscillator volumes at 0 (manual: its pauses ramp them out) */
   for (int k = 11; k <= 15; k++)
     sj->reg[k] = 0;
@@ -2263,11 +2265,49 @@ static double scp_tick(sj_chip *sj) {
   return output_stage(sj, v, true); /* no bed: under a register tone it is 57 dB down (VoxProbe 10, all three takes) */
 }
 
+/* the chip has been idle (silent, nothing to play) for 70 ms: the sound before is forgotten, as a pause of 70 ms lets the
+ * formants go (play_pause), and the next sound starts as the first after power-on does */
+static void forget_context(sj_chip *sj) {
+  sj->fhold[0] = sj->fhold[1] = sj->fhold[2] = 0.0f;
+  sj->prev_code = -1;
+  sj->prev_slow = false;
+  sj->joined = false;
+  sj->after_pause = false;
+  sj->paused = false;
+  sj->last_nge = sj->after_velar = sj->after_vstop = sj->after_velar2 = sj->after_kvelar = sj->last_nasal = false;
+  sj->xon = false;
+}
+
 static double tick(sj_chip *sj) {
   if (!sj->sounding)
     next_command(sj);
-  if (!sj->sounding)
-    return scp_audible(sj) ? scp_tick(sj) : 0.0;
+  if (!sj->sounding) {
+    /* idle (2026-12-05): the voice has stopped, so the next sound starts from silence, not from the last voiced frame.
+     * Without this the AtariVox test ROM's second "testing", seconds after its first, opened on a 10 ms voiced fade of
+     * "three"'s IY into TT's closure, with the burst 15 dB down: "resting". The first tick of idleness clears the voice
+     * (the formants hold, as through a short pause); 70 ms of it forgets the sound before */
+    sj->last.a[0] = sj->last.a[1] = sj->last.a[2] = 0.0f;
+    sj->last.na = 0.0f;
+    if (sj->idle < TICKS(70.0) && ++sj->idle == TICKS(70.0))
+      forget_context(sj);
+    /* the voice has stopped, as on an unvoiced tick (held, a vowel starting the next phrase kept the pulse count of the one
+     * that ended the last and lost its long second period) */
+    sj->ptick = 0;
+    sj->vstarted = false;
+    sj->vcount = 0;
+    sj->venv = 1.0;
+    if (scp_audible(sj))
+      return scp_tick(sj);
+    /* and the output stage runs on through the silence: the 40 Hz high-pass rings down (held, its state stepped into the
+     * next sound at -60 dB), the bed follows the silent output and its peak hold decays as it does under sound */
+    sj->bed += (sj->effect ? FX_BED_POLE : BED_POLE) * (0.0 - sj->vprev - sj->bed);
+    sj->vprev = 0.0;
+    sj->bedhold *= 0.993770;
+    sj->nz[0] = sj->nz[1] = sj->nz2[0] = sj->nz2[1] = 0.0; /* the noise filters, fed nothing, have rung down */
+    sj->nhp[0] = sj->nhp[1] = sj->nhp[2] = sj->nhp[3] = 0.0;
+    sj->fxhpz *= exp(-2.0 * M_PI * FX_OUT_HP / RATE);
+    return -sj->fxhpz;
+  }
   if (!sj->read && sj->copies == 0 && peek(sj, 0) >= 128) {   /* sounds only: no recording shows a pause reading ahead */
     const bool fade = (sj->seg[sj->nseg - 1].flags & FX_FADE) != 0;
     if (fade ? sj->cur == sj->nseg - 1 : sj->stotal - sj->stick <= TICKS(READ_AHEAD_MS))

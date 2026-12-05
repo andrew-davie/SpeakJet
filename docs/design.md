@@ -110,7 +110,11 @@ last voiced sound left them, held through a hiss and through a pause under 70 ms
 them to the alveolar locus, F1 400 Hz and F2 1600; a pause of 70 ms or more clears them, and after one the
 sound starts at its own formants with no level, not sweeping up from 0 Hz. A vowel moves at a rate, 5 ms
 per ERB of F1/F2 distance (never under `transition`, 25 ms), stretched by Speed and Slow; the other kinds
-move over `transition`, a nasal after a sound in 5 ms.
+move over `transition`, a nasal after a sound in 5 ms. An idle chip (nothing playing, the buffer empty) has
+stopped its voice: the next sound starts from silence, the formants held for the first 70 ms of idleness as
+through a short pause and the sound before forgotten after that (`idle`, `forget_context`; 0.5.10 - before it a
+phrase after a silence joined on to the last phrase's final sound, and the AtariVox test ROM's second
+"testing" read as "resting").
 
 **Noise.** The chip's hiss is Gaussian-distributed to the sample on both
 units (kurtosis 2.8–3.2, 4–5 % of samples beyond two sigma), not a tone whose

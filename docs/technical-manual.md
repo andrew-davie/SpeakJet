@@ -1,6 +1,6 @@
 # The SpeakJet: a technical manual for implementers
 
-**Version 1.29, 2026-11-25.** The version rises with every change to what is known about the chip (new
+**Version 1.30, 2026-12-05.** The version rises with every change to what is known about the chip (new
 measurements, corrected findings, newly modelled mechanisms); the revision history is at the end. Regenerated
 parameter tables alone do not change it.
 
@@ -234,6 +234,16 @@ is either *voiced*, with its tones shaped by the pulse envelope (section 4), or
 
 The result is one sample, held until the next tick, then filtered by the
 AtariVox's analogue stage (section 10).
+
+**Idle.** When nothing is playing and the buffer is empty, the chip is silent and
+the voice has stopped: the next sound starts from silence, as the first after
+power-on does, not from the last sound's frame. For the first 70 ms of idleness
+the formants are held where the last voiced sound left them, as they are through
+a pause under 70 ms (6.2); after that the sound before is forgotten altogether.
+The output stage runs on through the silence, so its high-pass rings down after
+the last sound (library 0.5.10; before it, a phrase that followed a silence
+joined on to the one before, and the AtariVox test ROM's second "testing" read
+as "resting").
 
 **Mixing levels.** The library's scale has a full-level vowel peak near 0.5.
 Relative to the voiced formant sum, plain tones sit at 0.6 and the noise at
@@ -2507,6 +2517,8 @@ noise: an oscillator disordered by      Gaussian noise through a two-pole resona
 
 ## Revision history
 
+- **1.30 (2026-12-05, library 0.5.10).** The idle chip (3): a sound after a silence starts from silence, the sound before
+  forgotten after 70 ms, the output high-pass ringing down; a phrase that followed a silence had joined on to the one before.
 - **1.29 (2026-11-25, library 0.5.8).** A voiced fricative after a pause and a Reset has no noise lead-in (6.5); 12.10:
   VoxProbe 17, X on unit A alone; section 13: what VoxProbe 17 leaves open.
 - **1.28 (2026-11-24, library 0.5.7).** 171 BO's pre-onset event (6.4); the vowel and glide floor −12 dB, both
