@@ -510,6 +510,7 @@ void sj_seed(sj_chip *sj, uint32_t seed) {
 void sj_reset(sj_chip *sj) {
   sj->head = sj->count = 0;
   sj->executing = 0;
+  sj->ahead = 0;
   sj->pending_code = -1;
   reset_controls(sj);
 }

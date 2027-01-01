@@ -287,6 +287,27 @@ static void test_escape_then_command(void) {
   sj_free(sj);
 }
 
+/* reset at a sound's release, when the command after it has been read ahead: what is written next is not lost */
+static void test_reset_after_read_ahead(void) {
+  sj_chip *sj = sj_new();
+  sj_write(sj, 136, 0);
+  sj_write(sj, 21, 100);
+  sj_write(sj, 128, 0);
+  float buf[16];
+  for (int i = 0; i < 20000 && sj->ahead == 0; i++)
+    sj_render(sj, buf, 16);
+  if (sj->ahead == 0)
+    FAIL("Speed was not read ahead");
+  sj_reset(sj);
+  sj_write(sj, 20, 50);
+  render(sj, NULL);
+  sj_controls c;
+  sj_get_controls(sj, &c);
+  if (sj_buffered(sj) != 0 || c.volume != 50)
+    FAIL("%d bytes in the buffer and Volume %d, expected 0 and 50", sj_buffered(sj), c.volume);
+  sj_free(sj);
+}
+
 static void test_names(void) {
   if (strcmp(sj_sound_name(128), "IY") != 0 || strcmp(sj_sound_name(199), "PO") != 0 ||
       strcmp(sj_sound_name(200), "R0") != 0 || strcmp(sj_sound_name(254), "M2") != 0)
@@ -315,6 +336,7 @@ int main(void) {
   test_speed_with_repeat();
   test_pitch_zero();
   test_escape_then_command();
+  test_reset_after_read_ahead();
   test_names();
 
   if (failures != 0) {

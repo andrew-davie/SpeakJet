@@ -7,6 +7,23 @@ and Go libraries share one number: a Go module at v2 or above needs a /v2 import
 importer, so the Go library is tagged v0.5.0 upstream. The git tags v0.5.0 and v0.5.1 mark the same release commits;
 v2.0.0 and v2.0.1 are withdrawn. The sound is unchanged.
 
+### Unreleased
+
+**Fixes** (C only)
+
+- **Repeat, then a change of Speed: a division by zero.** `read_ahead` took the length of the last copy for the length of
+  the whole sound, so what was left of it came out below zero: a burst at the end of the sound, four times its level with
+  Repeat 2 (26 2 136 21 100) and ten with Repeat 5, or, with another sound after it (26 2 136 21 100 128), samples that are
+  not a number until power-on. A Speed changed with `sj_set_controls` while a sound repeats did the same.
+- **Pitch 0 whistled.** A voiced speech sound at Pitch 0 played its formants as steady tones. They are silent now, as the
+  manual says; the noise stays, and the effects are unchanged.
+- **A two byte command after a backslash lost its data byte.** 92 20 96 set the Volume to 0 and left a lone 96 in the
+  buffer. In control mode the two byte codes are now ignored, and no longer go into the buffer with 0 as their data byte.
+- **`sj_reset` kept the count of a command read ahead.** `sj_buffered` then read -2, and the next two bytes written were
+  lost.
+
+  The reference samples are unchanged. Each of the four has a test.
+
 ### 0.5.10 (2026-12-05; technical manual 1.30)
 
 **Fix**
