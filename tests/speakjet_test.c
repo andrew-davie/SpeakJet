@@ -222,6 +222,36 @@ static void test_controls(void) {
   sj_free(sj);
 }
 
+/* a change of Speed while a sound repeats, read ahead at its end or set with sj_set_controls: it ends as it should, with no
+ * burst (AW peaks at 0.25), and every sample is a number */
+static void test_speed_with_repeat(void) {
+  static const uint8_t streams[3][6] = {{26, 5, 136, 21, 100}, {26, 2, 136, 21, 100, 128}, {26, 5, 136}};
+  static const int lengths[3] = {5, 6, 3};
+  for (int s = 0; s < 3; s++) {
+    sj_chip *sj = sj_new();
+    for (int i = 0; i < lengths[s]; i++)
+      sj_write_byte(sj, streams[s][i]);
+    if (s == 2) {
+      float buf[256];
+      for (int k = 0; k < 20; k++)
+        sj_render(sj, buf, 256);
+      sj_controls c;
+      sj_get_controls(sj, &c);
+      c.speed = 0;
+      sj_set_controls(sj, &c);
+    }
+    float *out;
+    const size_t n = render(sj, &out);
+    for (size_t i = 0; i < n; i++) {
+      if (!isfinite(out[i]) || out[i] > 0.5f || out[i] < -0.5f) {
+        FAIL("stream %d, sample %zu of %zu: %f", s, i, n, out[i]);
+        break;
+      }
+    }
+    sj_free(sj);
+  }
+}
+
 static void test_names(void) {
   if (strcmp(sj_sound_name(128), "IY") != 0 || strcmp(sj_sound_name(199), "PO") != 0 ||
       strcmp(sj_sound_name(200), "R0") != 0 || strcmp(sj_sound_name(254), "M2") != 0)
@@ -247,6 +277,7 @@ int main(void) {
   test_output_range();
   test_write_byte();
   test_controls();
+  test_speed_with_repeat();
   test_names();
 
   if (failures != 0) {

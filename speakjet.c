@@ -2138,16 +2138,17 @@ static void read_ahead(sj_chip *sj) {
     const double before = speed_factor(sj, sj->effect);
     sj->speed = data > 127 ? 127 : data;
     const double scale = speed_factor(sj, sj->effect) / before;
-    int total = 0;
+    int left = -sj->tick; /* what is left of the sound, from this tick on: with Repeat these segments are only its last copy */
     for (int k = 0; k < sj->nseg; k++) {
       segment *g = &sj->seg[k];
       if (k == sj->cur)
         g->ticks = sj->tick + 1 + (int)((g->ticks - sj->tick - 1) * scale + 0.5);
       else if (k > sj->cur)
         g->ticks = g->ticks * scale < 1.0 ? 1 : (int)(g->ticks * scale + 0.5);
-      total += g->ticks;
+      if (k >= sj->cur)
+        left += g->ticks;
     }
-    sj->stotal = total;
+    sj->stotal = sj->stick + left;
   } else
     return;
   sj->ahead = 2;
@@ -2607,7 +2608,7 @@ static double tick(sj_chip *sj) {
       v *= sj->pon ? PON_FLOOR + (1.0 - PON_FLOOR) * sj->stick / att : (double)sj->stick / att;
     if (sj->attack_from > 0 && sj->stick >= sj->attack_from && sj->stick - sj->attack_from < att)
       v *= (double)(sj->stick - sj->attack_from) / att;
-    if (sj->stotal - sj->stick < rel) {
+    if (rel > 0 && sj->stotal - sj->stick < rel) {
       v *= (double)(sj->stotal - sj->stick) / rel; fg *= (double)(sj->stotal - sj->stick) / rel;
     }
     sj->bedk = sqrt(1.0 + GLIDE_BED * gr) / (fg > 0.1 ? fg : 0.1);
@@ -2653,7 +2654,8 @@ static double tick(sj_chip *sj) {
     if (++sj->cur >= sj->nseg) {
       if (sj->copies > 0) {
         sj->copies--;
-        copy_segments(sj, &allophones[sj->copy_of], false);
+        const int len = copy_segments(sj, &allophones[sj->copy_of], false); /* at the current Speed */
+        sj->stotal = sj->stick + len * (sj->copies + 1);
         sj->cur = 0;
       } else
         finish_sound(sj);
