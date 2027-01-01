@@ -510,6 +510,7 @@ void sj_seed(sj_chip *sj, uint32_t seed) {
 void sj_reset(sj_chip *sj) {
   sj->head = sj->count = 0;
   sj->executing = 0;
+  sj->ahead = 0;
   sj->pending_code = -1;
   reset_controls(sj);
 }
@@ -524,9 +525,7 @@ int sj_command_size(uint8_t code) {
 
 static bool scp_byte(sj_chip *sj, uint8_t c);
 
-bool sj_write(sj_chip *sj, uint8_t code, uint8_t data) {
-  if (sj_command_size(code) == 1 && scp_byte(sj, code))
-    return true;
+static bool enqueue(sj_chip *sj, uint8_t code, uint8_t data) {
   const int n = sj_command_size(code);
   if (sj->count + n > SJ_BUFFER_SIZE)
     return false;
@@ -537,19 +536,27 @@ bool sj_write(sj_chip *sj, uint8_t code, uint8_t data) {
   return true;
 }
 
+bool sj_write(sj_chip *sj, uint8_t code, uint8_t data) {
+  if (sj_command_size(code) == 1 && scp_byte(sj, code))
+    return true;
+  return enqueue(sj, code, data);
+}
+
 bool sj_write_byte(sj_chip *sj, uint8_t byte) {
   if (sj->pending_code >= 0) {
     const uint8_t code = (uint8_t)sj->pending_code;
     sj->pending_code = -1;
     return sj_write(sj, code, byte);
   }
-  if (sj->scp || sj->esc)
-    return sj_write(sj, byte, 0); /* control mode's characters are single bytes */
+  /* control mode's characters are single bytes, whatever they would be outside it; what the SCP module does not take is
+   * framed as usual */
+  if ((sj->scp || sj->esc || byte == '\\') && scp_byte(sj, byte))
+    return true;
   if (sj_command_size(byte) == 2) {
     sj->pending_code = byte;
     return true;
   }
-  return sj_write(sj, byte, 0);
+  return enqueue(sj, byte, 0);
 }
 
 /* one serial byte for the SCP module, which watches every byte: true if it took the byte. Registers 0-5 take 0 to
@@ -2138,16 +2145,17 @@ static void read_ahead(sj_chip *sj) {
     const double before = speed_factor(sj, sj->effect);
     sj->speed = data > 127 ? 127 : data;
     const double scale = speed_factor(sj, sj->effect) / before;
-    int total = 0;
+    int left = -sj->tick; /* what is left of the sound, from this tick on: with Repeat these segments are only its last copy */
     for (int k = 0; k < sj->nseg; k++) {
       segment *g = &sj->seg[k];
       if (k == sj->cur)
         g->ticks = sj->tick + 1 + (int)((g->ticks - sj->tick - 1) * scale + 0.5);
       else if (k > sj->cur)
         g->ticks = g->ticks * scale < 1.0 ? 1 : (int)(g->ticks * scale + 0.5);
-      total += g->ticks;
+      if (k >= sj->cur)
+        left += g->ticks;
     }
-    sj->stotal = total;
+    sj->stotal = sj->stick + left;
   } else
     return;
   sj->ahead = 2;
@@ -2489,9 +2497,11 @@ static double tick(sj_chip *sj) {
     /* FX_WANDER: 252 M0's tone drifts about +-1.5 % over tens of ms on both units: white noise through a one-pole low-pass */
     sj->wander += (WANDER_DEPTH / (0.57735 * sqrt(WANDER_RATE / 2.0)) * rndj(sj) - sj->wander) * WANDER_RATE; /* the input scaled so the drift's rms is WANDER_DEPTH */
     sj->am += (AM_DEPTH / (0.57735 * sqrt(AM_RATE / 2.0)) * rndj(sj) - sj->am) * AM_RATE;
-    /* plain tones (the effects) */
+    /* the effects' plain tones. a voiced speech sound gets here only at Pitch 0, and has none: the manual says it does not
+     * vocalize */
+    const bool mute = s->voiced && !sj->effect;
     for (int k = 0; k < NTONE; k++) {
-      if (f.f[k] > 0.0f && f.a[k] > 0.0f)
+      if (!mute && f.f[k] > 0.0f && f.a[k] > 0.0f)
         v += f.a[k] / 128.0 * 0.6 * f.lv * sj_sin2pi(sj->phase[k]);
       sj->phase[k] += f.f[k] * (1.0 + (s->flags & FX_WANDER ? sj->wander : 0.0)) / NOMINAL;
     }
@@ -2607,7 +2617,7 @@ static double tick(sj_chip *sj) {
       v *= sj->pon ? PON_FLOOR + (1.0 - PON_FLOOR) * sj->stick / att : (double)sj->stick / att;
     if (sj->attack_from > 0 && sj->stick >= sj->attack_from && sj->stick - sj->attack_from < att)
       v *= (double)(sj->stick - sj->attack_from) / att;
-    if (sj->stotal - sj->stick < rel) {
+    if (rel > 0 && sj->stotal - sj->stick < rel) {
       v *= (double)(sj->stotal - sj->stick) / rel; fg *= (double)(sj->stotal - sj->stick) / rel;
     }
     sj->bedk = sqrt(1.0 + GLIDE_BED * gr) / (fg > 0.1 ? fg : 0.1);
@@ -2653,7 +2663,8 @@ static double tick(sj_chip *sj) {
     if (++sj->cur >= sj->nseg) {
       if (sj->copies > 0) {
         sj->copies--;
-        copy_segments(sj, &allophones[sj->copy_of], false);
+        const int len = copy_segments(sj, &allophones[sj->copy_of], false); /* at the current Speed */
+        sj->stotal = sj->stick + len * (sj->copies + 1);
         sj->cur = 0;
       } else
         finish_sound(sj);

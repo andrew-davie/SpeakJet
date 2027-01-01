@@ -222,6 +222,92 @@ static void test_controls(void) {
   sj_free(sj);
 }
 
+/* a change of Speed while a sound repeats, read ahead at its end or set with sj_set_controls: it ends as it should, with no
+ * burst (AW peaks at 0.25), and every sample is a number */
+static void test_speed_with_repeat(void) {
+  static const uint8_t streams[3][6] = {{26, 5, 136, 21, 100}, {26, 2, 136, 21, 100, 128}, {26, 5, 136}};
+  static const int lengths[3] = {5, 6, 3};
+  for (int s = 0; s < 3; s++) {
+    sj_chip *sj = sj_new();
+    for (int i = 0; i < lengths[s]; i++)
+      sj_write_byte(sj, streams[s][i]);
+    if (s == 2) {
+      float buf[256];
+      for (int k = 0; k < 20; k++)
+        sj_render(sj, buf, 256);
+      sj_controls c;
+      sj_get_controls(sj, &c);
+      c.speed = 0;
+      sj_set_controls(sj, &c);
+    }
+    float *out;
+    const size_t n = render(sj, &out);
+    for (size_t i = 0; i < n; i++) {
+      if (!isfinite(out[i]) || out[i] > 0.5f || out[i] < -0.5f) {
+        FAIL("stream %d, sample %zu of %zu: %f", s, i, n, out[i]);
+        break;
+      }
+    }
+    sj_free(sj);
+  }
+}
+
+/* Pitch 0 does not vocalize: a vowel is at least 30 dB under itself at the default pitch */
+static void test_pitch_zero(void) {
+  double level[2];
+  for (int z = 0; z < 2; z++) {
+    sj_chip *sj = sj_new();
+    if (z)
+      sj_write(sj, 22, 0);
+    sj_write(sj, 136, 0);
+    float *out;
+    const size_t n = render(sj, &out);
+    double e = 0.0;
+    for (size_t i = 0; i < n; i++)
+      e += (double)out[i] * out[i];
+    level[z] = sqrt(e / (double)n);
+    sj_free(sj);
+  }
+  if (level[1] > level[0] * 0.0316)
+    FAIL("AW at Pitch 0 is %.1f dB under AW at the default pitch", 20.0 * log10(level[0] / level[1]));
+}
+
+/* a backslash does not split the two byte command that follows it */
+static void test_escape_then_command(void) {
+  const uint8_t stream[] = {'\\', 20, 50};
+  sj_chip *sj = sj_new();
+  sj_controls c;
+  for (size_t i = 0; i < sizeof(stream); i++)
+    sj_write_byte(sj, stream[i]);
+  float buf[16];
+  sj_render(sj, buf, 16);
+  sj_get_controls(sj, &c);
+  if (c.volume != 50)
+    FAIL("Volume 50 after a backslash left the volume at %d", c.volume);
+  sj_free(sj);
+}
+
+/* reset at a sound's release, when the command after it has been read ahead: what is written next is not lost */
+static void test_reset_after_read_ahead(void) {
+  sj_chip *sj = sj_new();
+  sj_write(sj, 136, 0);
+  sj_write(sj, 21, 100);
+  sj_write(sj, 128, 0);
+  float buf[16];
+  for (int i = 0; i < 20000 && sj->ahead == 0; i++)
+    sj_render(sj, buf, 16);
+  if (sj->ahead == 0)
+    FAIL("Speed was not read ahead");
+  sj_reset(sj);
+  sj_write(sj, 20, 50);
+  render(sj, NULL);
+  sj_controls c;
+  sj_get_controls(sj, &c);
+  if (sj_buffered(sj) != 0 || c.volume != 50)
+    FAIL("%d bytes in the buffer and Volume %d, expected 0 and 50", sj_buffered(sj), c.volume);
+  sj_free(sj);
+}
+
 static void test_names(void) {
   if (strcmp(sj_sound_name(128), "IY") != 0 || strcmp(sj_sound_name(199), "PO") != 0 ||
       strcmp(sj_sound_name(200), "R0") != 0 || strcmp(sj_sound_name(254), "M2") != 0)
@@ -247,6 +333,10 @@ int main(void) {
   test_output_range();
   test_write_byte();
   test_controls();
+  test_speed_with_repeat();
+  test_pitch_zero();
+  test_escape_then_command();
+  test_reset_after_read_ahead();
   test_names();
 
   if (failures != 0) {
