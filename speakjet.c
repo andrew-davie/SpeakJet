@@ -2490,9 +2490,11 @@ static double tick(sj_chip *sj) {
     /* FX_WANDER: 252 M0's tone drifts about +-1.5 % over tens of ms on both units: white noise through a one-pole low-pass */
     sj->wander += (WANDER_DEPTH / (0.57735 * sqrt(WANDER_RATE / 2.0)) * rndj(sj) - sj->wander) * WANDER_RATE; /* the input scaled so the drift's rms is WANDER_DEPTH */
     sj->am += (AM_DEPTH / (0.57735 * sqrt(AM_RATE / 2.0)) * rndj(sj) - sj->am) * AM_RATE;
-    /* plain tones (the effects) */
+    /* the effects' plain tones. a voiced speech sound gets here only at Pitch 0, and has none: the manual says it does not
+     * vocalize */
+    const bool mute = s->voiced && !sj->effect;
     for (int k = 0; k < NTONE; k++) {
-      if (f.f[k] > 0.0f && f.a[k] > 0.0f)
+      if (!mute && f.f[k] > 0.0f && f.a[k] > 0.0f)
         v += f.a[k] / 128.0 * 0.6 * f.lv * sj_sin2pi(sj->phase[k]);
       sj->phase[k] += f.f[k] * (1.0 + (s->flags & FX_WANDER ? sj->wander : 0.0)) / NOMINAL;
     }

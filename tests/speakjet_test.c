@@ -252,6 +252,26 @@ static void test_speed_with_repeat(void) {
   }
 }
 
+/* Pitch 0 does not vocalize: a vowel is at least 30 dB under itself at the default pitch */
+static void test_pitch_zero(void) {
+  double level[2];
+  for (int z = 0; z < 2; z++) {
+    sj_chip *sj = sj_new();
+    if (z)
+      sj_write(sj, 22, 0);
+    sj_write(sj, 136, 0);
+    float *out;
+    const size_t n = render(sj, &out);
+    double e = 0.0;
+    for (size_t i = 0; i < n; i++)
+      e += (double)out[i] * out[i];
+    level[z] = sqrt(e / (double)n);
+    sj_free(sj);
+  }
+  if (level[1] > level[0] * 0.0316)
+    FAIL("AW at Pitch 0 is %.1f dB under AW at the default pitch", 20.0 * log10(level[0] / level[1]));
+}
+
 static void test_names(void) {
   if (strcmp(sj_sound_name(128), "IY") != 0 || strcmp(sj_sound_name(199), "PO") != 0 ||
       strcmp(sj_sound_name(200), "R0") != 0 || strcmp(sj_sound_name(254), "M2") != 0)
@@ -278,6 +298,7 @@ int main(void) {
   test_write_byte();
   test_controls();
   test_speed_with_repeat();
+  test_pitch_zero();
   test_names();
 
   if (failures != 0) {
