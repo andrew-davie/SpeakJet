@@ -272,6 +272,21 @@ static void test_pitch_zero(void) {
     FAIL("AW at Pitch 0 is %.1f dB under AW at the default pitch", 20.0 * log10(level[0] / level[1]));
 }
 
+/* a backslash does not split the two byte command that follows it */
+static void test_escape_then_command(void) {
+  const uint8_t stream[] = {'\\', 20, 50};
+  sj_chip *sj = sj_new();
+  sj_controls c;
+  for (size_t i = 0; i < sizeof(stream); i++)
+    sj_write_byte(sj, stream[i]);
+  float buf[16];
+  sj_render(sj, buf, 16);
+  sj_get_controls(sj, &c);
+  if (c.volume != 50)
+    FAIL("Volume 50 after a backslash left the volume at %d", c.volume);
+  sj_free(sj);
+}
+
 static void test_names(void) {
   if (strcmp(sj_sound_name(128), "IY") != 0 || strcmp(sj_sound_name(199), "PO") != 0 ||
       strcmp(sj_sound_name(200), "R0") != 0 || strcmp(sj_sound_name(254), "M2") != 0)
@@ -299,6 +314,7 @@ int main(void) {
   test_controls();
   test_speed_with_repeat();
   test_pitch_zero();
+  test_escape_then_command();
   test_names();
 
   if (failures != 0) {

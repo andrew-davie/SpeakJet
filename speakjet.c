@@ -524,9 +524,7 @@ int sj_command_size(uint8_t code) {
 
 static bool scp_byte(sj_chip *sj, uint8_t c);
 
-bool sj_write(sj_chip *sj, uint8_t code, uint8_t data) {
-  if (sj_command_size(code) == 1 && scp_byte(sj, code))
-    return true;
+static bool enqueue(sj_chip *sj, uint8_t code, uint8_t data) {
   const int n = sj_command_size(code);
   if (sj->count + n > SJ_BUFFER_SIZE)
     return false;
@@ -537,19 +535,27 @@ bool sj_write(sj_chip *sj, uint8_t code, uint8_t data) {
   return true;
 }
 
+bool sj_write(sj_chip *sj, uint8_t code, uint8_t data) {
+  if (sj_command_size(code) == 1 && scp_byte(sj, code))
+    return true;
+  return enqueue(sj, code, data);
+}
+
 bool sj_write_byte(sj_chip *sj, uint8_t byte) {
   if (sj->pending_code >= 0) {
     const uint8_t code = (uint8_t)sj->pending_code;
     sj->pending_code = -1;
     return sj_write(sj, code, byte);
   }
-  if (sj->scp || sj->esc)
-    return sj_write(sj, byte, 0); /* control mode's characters are single bytes */
+  /* control mode's characters are single bytes, whatever they would be outside it; what the SCP module does not take is
+   * framed as usual */
+  if ((sj->scp || sj->esc || byte == '\\') && scp_byte(sj, byte))
+    return true;
   if (sj_command_size(byte) == 2) {
     sj->pending_code = byte;
     return true;
   }
-  return sj_write(sj, byte, 0);
+  return enqueue(sj, byte, 0);
 }
 
 /* one serial byte for the SCP module, which watches every byte: true if it took the byte. Registers 0-5 take 0 to
